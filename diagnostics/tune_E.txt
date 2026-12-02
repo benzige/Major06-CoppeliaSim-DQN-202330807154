@@ -1,0 +1,15 @@
+C:\Users\Admin（无密码）\WorkBuddy\2026-12-02-09-38-14\Major06_CoppeliaSim_DQN\probe_tune.py:41: UserWarning: Creating a tensor from a list of numpy.ndarrays is extremely slow. Please consider converting the list to a single numpy.ndarray with numpy.array() before converting to a tensor. (Triggered internally at C:\actions-runner\_work\pytorch\pytorch\torch\csrc\utils\tensor_new.cpp:255.)
+  s=torch.tensor([x[0] for x in b],dtype=torch.float32)
+  ep=100 avg100=22.4 eps=0.819
+  ep=200 avg100=18.3 eps=0.670
+  ep=300 avg100=33.9 eps=0.548
+  ep=400 avg100=48.3 eps=0.449
+  ep=500 avg100=82.0 eps=0.368
+  ep=600 avg100=168.8 eps=0.301
+  ep=700 avg100=190.2 eps=0.246
+  ep=800 avg100=178.4 eps=0.202
+  ep=900 avg100=163.8 eps=0.165
+  ep=1000 avg100=189.8 eps=0.135
+  ep=1100 avg100=159.7 eps=0.111
+  ep=1200 avg100=227.8 eps=0.091
+CONFIG (42, 0.99, 0.001, 'exp', 0.01, 0.998, True, 128, 1200) => greedy avg=312.4 max=500 last100=227.8
