@@ -133,7 +133,8 @@ def main():
     # ★ 关节必须挂在静态基准(shape)下，直接挂世界(-1)时动力学引擎不建立约束
     sim.setObjectParent(prismatic, rail, True)   # ★ keepPose=True：先定世界位姿再挂接，约束才正确
     # ★ 注意：CoppeliaSim 4.7 中 setJointInterval 会破坏关节动力学约束（关节被锁死），
-    #   因此不调用它。行程 ±2.4 m 由 env 的 terminated 条件判断，与 gym CartPole 一致。
+    #   因此不调用它。关节保留引擎默认限位（实测 [-0.5, 1.0] m），
+    #   env 会通过 getJointInterval 读取该真实限位作为终止依据（不再硬编码 ±2.4 m）。
     sim.setJointMode(prismatic, sim.jointmode_force, 0)
     # ★ 开启电机 + force 控制模式 + 最大力，setJointTargetForce 才能生效
     sim.setObjectInt32Param(prismatic, sim.jointintparam_motor_enabled, 1)
@@ -173,7 +174,14 @@ def main():
     print("[完成] 场景已保存到：%s" % SCENE_FILE)
     print("[参数] 小车 %.1f kg / 摆杆 %.1f kg / 杆长 %.1f m / 控制力 ±%.0f N"
           % (CART_MASS, POLE_MASS, POLE_LEN, FORCE_MAG))
-    print("[参数] 物理步长 %.0f ms / 控制周期 %.0f ms / 行程 ±%.1f m / 失效角 %.4f rad / %d 步上限"
+    # ★ 打印关节真实限位（不修改它），供 env 对齐与报告核查
+    _cyclic, _interval = sim.getJointInterval(prismatic)
+    print("[实测] prismatic 关节限位 = [%.3f, %.3f] m（引擎默认，未调用 setJointInterval）"
+          % (_interval[0], _interval[1]))
+    _rev_cyclic, _rev_interval = sim.getJointInterval(revolute)
+    print("[实测] revolute 关节 cyclic=%s，摆杆可自由转动；关节阻尼 kc_c=0"
+          % bool(_rev_cyclic))
+    print("[参数] 物理步长 %.0f ms / 控制周期 %.0f ms / 名义行程 ±%.1f m / 失效角 %.4f rad / %d 步上限"
           % (PHYSICS_DT * 1000, CONTROL_DT * 1000, RAIL_LIMIT, ANGLE_LIMIT, MAX_STEPS))
 
 

@@ -247,6 +247,11 @@ def render():
             i += 1
         page.save()
     print("[完成] PDF 已生成：%s (%.2f MB)" % (OUT, os.path.getsize(OUT) / 1024 / 1024))
+    # 同时输出按学号姓名正式命名的副本，便于直接提交
+    import shutil
+    formal = os.path.join(HERE, "202330807154_陈本深_项目报告.pdf")
+    shutil.copyfile(OUT, formal)
+    print("[完成] 正式命名副本：%s (%.2f MB)" % (formal, os.path.getsize(formal) / 1024 / 1024))
 
 
 if __name__ == "__main__":

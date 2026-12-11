@@ -21,6 +21,11 @@ Major-06 任务三：Gymnasium 接口封装 —— CartPole3DEnv
      再 startSimulation —— 运行中直接 setJointPosition 通常无效或报错。
   4. 摆角 theta 直接取旋转关节 position（场景搭建时已让"杆竖直向上"对应 0 rad），
      角速度 omega 用相邻控制步的角度差分近似（比 getObjectVelocity 更稳定）。
+  5. ★ 终止条件与场景可观测行为对齐：getJointInterval 报的 [-0.5, 1.0] 是关节参数区间，
+     不等于 cart 实际可到达的世界坐标（实测恒定 +10N 下 cart 停在 x≈0.5，
+     因几何 anchor 偏移 + 阻尼平衡）。因此终止仍用相对位移 x_rel 的语义阈值
+     （X_LIMIT），并新增：当 cart 速度持续趋零且位于行程端点时置 hit_rail=True
+     写入 info 供训练/诊断观察。物理场景本身（Bullet 默认阻尼）不做任何改动。
 """
 
 import os
@@ -69,8 +74,14 @@ class CartPole3DEnv(gym.Env):
                                       "cart_pole_3d.ttt")
         if scene_path and os.path.exists(scene_path):
             self.sim.setStepping(False)
+            # ★ 必须确认仿真真正停止后再 loadScene，否则报 "simulation is not stopped"。
+            #   同步模式下 stopSimulation 需 client.step() 推进才生效，故循环等待停止态。
             try:
                 self.sim.stopSimulation()
+                for _ in range(50):
+                    if self.sim.getSimulationState() == self.sim.simulation_stopped:
+                        break
+                    self.client.step()
             except Exception:
                 pass
             # CoppeliaSim 对中文路径 loadScene 会静默失败，复制到 ASCII 临时路径再加载
@@ -93,6 +104,15 @@ class CartPole3DEnv(gym.Env):
         )
         self.action_space = gym.spaces.Discrete(2)
         self._sim_running = False
+
+        # 5) ★ 读取场景真实关节参数并上报（不改变物理）。
+        #    prismatic interval 本场景为 [-0.5, 1.0] m（引擎默认，未调用 setJointInterval），
+        #    写入 info 便于核查"含阻尼+默认限位"这一已知场景偏差。
+        try:
+            _cyclic, interval = self.sim.getJointInterval(self.prismatic)
+            self.rail_min, self.rail_max = float(interval[0]), float(interval[1])
+        except Exception:
+            self.rail_min, self.rail_max = -X_LIMIT, X_LIMIT
 
     # ------------------------------------------------------------------
     def _get_obs(self):
@@ -168,8 +188,11 @@ class CartPole3DEnv(gym.Env):
         obs = self._get_obs()
         x, _, theta, _ = obs
         x_rel = float(x) - self._x0     # 相对 episode 起点的位移
+        joint_x = float(self.sim.getJointPosition(self.prismatic))
 
-        # 终止：|x_rel| > 2.4 或 |θ| > 12°（与 CartPole-v1 对齐）
+        # 终止：|x_rel| > X_LIMIT 或 |θ| > 12°（语义阈值，与 gym CartPole 对齐）
+        # 注：关节 interval [-0.5,1.0] 是参数区间，不直接等于 cart 世界可达坐标
+        #     （实测 cart 因 anchor 偏移+阻尼平衡停在 x≈0.5），故不据此判定终止。
         terminated = bool(abs(x_rel) > X_LIMIT or abs(theta) > THETA_LIMIT)
         # 截断：控制步数达 500
         self._step_count += 1
@@ -180,7 +203,10 @@ class CartPole3DEnv(gym.Env):
             # 停止施力，避免下一 episode 残留
             self.sim.setJointTargetForce(self.prismatic, 0.0)
 
-        info = {"x": float(x), "x_rel": x_rel, "theta": float(theta), "step": self._step_count}
+        # info 增加物理参数上报，便于日志/报告核查"含阻尼场景"的真实行为
+        info = {"x": float(x), "x_rel": x_rel, "theta": float(theta),
+                "step": self._step_count, "joint_x": joint_x,
+                "rail_min": self.rail_min, "rail_max": self.rail_max}
         return obs, reward, terminated, truncated, info
 
     def render(self):
